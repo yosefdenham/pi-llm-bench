@@ -121,17 +121,19 @@ TinyLlama 1.1B Q4_K_M, 1 to 4 threads:
 | 3 | 9.51 | 5.82 | 3.62 |
 | 4 | 12.49 | 5.55 | 3.45 |
 
-**Prompt processing scales 3.86x across four cores** — 1.99x, 2.93x, 3.86x
+**Prompt processing scales 3.85x across four cores** — 1.99x, 2.93x, 3.85x
 relative to single-threaded. Near-linear, as expected for compute-bound work.
 
-**Token generation scales 1.99x and then stops.** The jump from one to two
-threads is a clean doubling. The third thread adds 6%. The fourth makes it
+**Token generation roughly doubles and then stops.** The jump from one to two
+threads is 1.96x. The third thread adds 6%. The fourth makes it
 *slower than three* — 5.55 against 5.82, a 4.6% regression from contention over
 a bus that is already saturated.
 
 Two cores are sufficient to saturate memory bandwidth on this platform. The
 implied throughput column shows it directly: 1.74 GiB/s at one thread, then flat
 between 3.40 and 3.62 for every thread count above one.
+
+![Thread scaling: prompt processing scales near-linearly across four cores while token generation saturates at two](figures/thread-scaling.png)
 
 ### tg throughput is predicted by file size, not by model (hypothesis 3)
 
@@ -152,7 +154,7 @@ Eleven models at 4 threads, sorted by file size:
 | Llama 3.2 3B Q6_K | 2.46 | 1.43 | 3.52 |
 
 Throughput varies 3.9x across this set. Implied memory bandwidth varies 1.23x,
-with a mean of 3.63 GiB/s and a coefficient of variation of 6.3%.
+with a mean of 3.63 GiB/s and a coefficient of variation of about 6%.
 
 This yields a predictive rule for the platform:
 
@@ -162,7 +164,9 @@ tg throughput (t/s) ~= 3.6 / model size (GiB)
 
 
 Tested against a model outside this sweep: Llama 3.2 3B Q8_0 at 3.18 GiB
-predicts 1.13 t/s. Measured 1.10 t/s — 2.7% error.
+predicts 1.13 t/s. Measured 1.10 t/s, an error of about 3%.
+
+![Generation throughput against model file size, with the fitted 3.6 GiB/s curve](figures/size-vs-generation-speed.png)
 
 ### Quantization format affects prompt processing, but not generation
 
@@ -263,6 +267,9 @@ The controlled sweep supersedes everything in Results.
 ```
 configs.py generates the 48-configuration matrix
 show.py summarizes raw JSON into readable tables
+parse.py turns llama-bench JSON into typed measurements
+plots.py regenerates every figure from data/raw/
+figures/ generated charts
 data/raw/ raw llama-bench JSON output
 tests/fixtures/ saved output used by unit tests
 ```
@@ -274,4 +281,5 @@ GGUF model files from their respective Hugging Face repositories. Model weights
 are not redistributed here.
 ```
 python3 show.py
+python3 plots.py   # needs: pip install matplotlib numpy
 ```
