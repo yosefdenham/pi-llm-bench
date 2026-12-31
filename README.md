@@ -4,8 +4,8 @@ Measuring LLM inference throughput on a Raspberry Pi 4 Model B (4GB) across
 model size, quantization level, and thread count, to identify the dominant
 hardware constraint and characterize the speed/quality tradeoff.
 
-**Status: in progress.** The results below are preliminary measurements taken
-without thermal control between configurations. The full controlled sweep is
+**Status: in progress.** The results below are preliminary measurements, most
+of them taken without thermal control between configurations. The full controlled sweep is
 being built. See *Limitations* before citing any number here.
 
 ## Hardware and software
@@ -16,8 +16,11 @@ being built. See *Limitations* before citing any number here.
 | CPU | Broadcom BCM2711, quad-core Cortex-A72 @ 1.5 GHz (ARMv8.0) |
 | OS | Raspberry Pi OS Lite 64-bit (Debian 13), kernel 6.18.50 |
 | Swap | Disabled, so memory exhaustion fails cleanly instead of thrashing |
-| Inference | llama.cpp, commit 930e2fa59, build b10991, CPU-only |
-| Build | `cmake -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON` |
+| Inference | llama.cpp, commit 930e2fa59, build b10991 |
+| CPU-only build | `cmake -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON` |
+| OpenBLAS build | the same flags plus `-DGGML_BLAS=ON -DGGML_BLAS_VENDOR=OpenBLAS`, OpenBLAS 0.3.29 |
+
+Every result uses the CPU-only build unless it says otherwise.
 
 The Cortex-A72 predates the ARM extensions that accelerate quantized integer
 math. The build detects FMA but reports **no** dotprod, i8mm, SVE, SME, or FP16
@@ -80,7 +83,8 @@ Stated before measurement.
    arithmetic (GEMM), which is pp's bottleneck. Generation is matrix-vector
    (GEMV) and limited by memory transfer, which no arithmetic optimization
    addresses. Prior estimate: 20-50% on pp, roughly flat on tg.
-   *Untested: OpenBLAS build not yet made.*
+   **Supported on four models — see Results.** The generation half of this
+   reasoning turned out to be incomplete.
 5. ~~**Llama 3.2 3B at Q8_0 will exhaust memory on a 4GB board.**~~
    **Falsified — see Results.**
 
@@ -164,7 +168,8 @@ tg throughput (t/s) ~= 3.6 / model size (GiB)
 
 
 Tested against a model outside this sweep: Llama 3.2 3B Q8_0 at 3.18 GiB
-predicts 1.13 t/s. Measured 1.10 t/s, an error of about 3%.
+predicts 1.13 t/s. A three-repetition run measured 1.09 t/s, an error of about
+4%. An earlier run measured 1.10 t/s.
 
 ![Generation throughput against model file size, with the fitted 3.6 GiB/s curve](figures/size-vs-generation-speed.png)
 
@@ -193,6 +198,32 @@ dequantization cost is absorbed into the stall.
 Same models, same hardware, opposite behavior in the two phases — because one
 is limited by arithmetic and the other is not.
 
+### OpenBLAS speeds up prompt processing, not generation (hypothesis 4)
+
+Four models at 4 threads, medians of three repetitions:
+
+| Model | pp512 CPU-only | pp512 OpenBLAS | Change | tg128 CPU-only | tg128 OpenBLAS | Change |
+|---|---|---|---|---|---|---|
+| TinyLlama 1.1B Q4_K_M | 12.56 | 15.43 | **+22.9%** | 5.70 | 5.71 | +0.2% |
+| Qwen2.5 1.5B Q4_K_M | 9.03 | 11.69 | **+29.5%** | 3.83 | 3.82 | -0.3% |
+| TinyLlama 1.1B Q8_0 | 12.26 | 15.38 | **+25.5%** | 3.35 | 3.33 | -0.7% |
+| Llama 3.2 3B Q4_K_M | 4.29 | 5.36 | **+25.0%** | 1.85 | 1.85 | -0.1% |
+
+![OpenBLAS raises prompt processing by 23 to 30 percent on four models and leaves token generation unchanged](figures/openblas-comparison.png)
+
+Both builds come from the same llama.cpp commit. They ran back to back on each
+model, with a 90 s rest before every run, and took turns going first. Every run
+started between 36.0 and 38.9 C.
+
+OpenBLAS only multiplies floats, so llama.cpp must first convert the quantized
+weights. That cost did not cancel the gain. A likely reason is that each
+conversion serves the whole prompt batch, but this was not measured separately.
+
+The flat generation result is **not** extra evidence for the memory limit. In
+this commit, llama.cpp hands a multiplication to BLAS only when every relevant
+dimension is at least 32 (`min_batch` in `ggml-blas.cpp`). Generation processes
+one token at a time, so it runs the same code in both builds.
+
 ### Llama 3.2 3B Q8_0 fits in 4GB (hypothesis 5 falsified)
 
 Predicted to fail: 3.18 GiB of weights against roughly 3.5 GiB available, before
@@ -214,6 +245,11 @@ It was not paging from the SD card. Implied memory throughput is
 3.18 GiB x 1.10 t/s = 3.50 GiB/s, consistent with the ceiling measured above.
 Sustained reads from the microSD card would be roughly two orders of magnitude
 slower.
+
+A later three-repetition run gave a steady 1.09 t/s for generation, but prompt
+processing climbed from 3.59 to 3.72 to 4.28 t/s. No other run varied this much.
+Loading the file into memory during the first repetitions could explain it, but
+that has not been tested.
 
 Headroom is thin. This result holds at a 512-token prompt and 128-token
 generation; a longer context would grow the KV cache and may not fit.
@@ -239,12 +275,18 @@ Throttle status read `0x0` after the full two-hour sweep, so CPU frequency
 capping is ruled out as a confound. Thermal accumulation and thermal throttling
 are distinct; only the former is present here.
 
+The December CPU-only runs repeat four of these configurations. Three match
+October within 3%, but TinyLlama Q8_0 prompt processing was 5.7% faster (12.26
+against 11.59). Speeds can drift that much between sessions, which is why the
+OpenBLAS comparison re-measured both builds instead of reusing October's data.
+
 ## Limitations
 
-**These are preliminary measurements**, collected in a single session to produce
-honest numbers ahead of the controlled sweep.
+**These are preliminary measurements**, collected ahead of the controlled sweep.
+The thread and quantization sweeps ran in October 2026; the OpenBLAS comparison
+and the held-out rerun ran in December 2026.
 
-- **No thermal cooldown between configurations.** Later configurations in a run
+- **No thermal cooldown in the October sweeps.** Later configurations in a run
   started from a hotter board than earlier ones, confounding load with thermal
   state. The designed control (50 C threshold, 180 s cap, flagged timeouts) was
   deliberately skipped for speed. Estimated magnitude from the stability table:
@@ -252,14 +294,15 @@ honest numbers ahead of the controlled sweep.
 - **Partial grid.** Thread scaling was measured on one model; the quantization
   sweep was measured at one thread count. The 48-configuration grid has not been
   run, so hypothesis 2 is untested.
-- **Single build variant.** CPU-only. No OpenBLAS comparison exists yet, so
-  hypothesis 4 is untested.
+- **Small OpenBLAS comparison.** Four of the twelve models, at 4 threads only.
 - **Quality not yet evaluated.** A 10-prompt quality set with binary scoring
   criteria is designed but not run. No claim is made here about output quality
   at any quantization level.
 - **Power supply.** The board runs on a 5.0V/3A supply rather than the official
-  5.1V. Throttle status reads `0x0` after sustained load, and will be logged per
-  configuration in the full sweep.
+  5.1V. Throttle status read `0x0` after the October sweep. In December it read
+  `0x50000`, meaning undervoltage and throttling had occurred since boot. The
+  only undervoltage event in the kernel log was two seconds long on October 13,
+  outside every benchmark run.
 
 The controlled sweep supersedes everything in Results.
 
@@ -269,8 +312,11 @@ configs.py generates the 48-configuration matrix
 show.py summarizes raw JSON into readable tables
 parse.py turns llama-bench JSON into typed measurements
 plots.py regenerates every figure from data/raw/
+compare.py compares the CPU-only and OpenBLAS builds
+scripts/ benchmark runner for the OpenBLAS comparison
 figures/ generated charts
 data/raw/ raw llama-bench JSON output
+data/raw/blas/ paired CPU-only and OpenBLAS runs
 tests/fixtures/ saved output used by unit tests
 ```
 
@@ -281,5 +327,6 @@ GGUF model files from their respective Hugging Face repositories. Model weights
 are not redistributed here.
 ```
 python3 show.py
+python3 compare.py
 python3 plots.py   # needs: pip install matplotlib numpy
 ```

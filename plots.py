@@ -19,6 +19,7 @@ matplotlib.use("Agg")  # render to file; no display needed
 import matplotlib.pyplot as plt
 import numpy as np
 
+import compare
 import parse
 
 ROOT = Path(__file__).resolve().parent
@@ -131,13 +132,13 @@ def style_axes(ax):
     ax.tick_params(colors=INK_MUTED, labelsize=13)
 
 
-def figure(title, subtitle):
+def figure(title, subtitle, footnote=FOOTNOTE):
     """A 1200x675 (16:9) figure with a finding-first title."""
     fig = plt.figure(figsize=(12, 6.75), dpi=100, facecolor=SURFACE)
     fig.text(0.055, 0.945, title, fontsize=21, fontweight="bold",
              color=INK, va="top")
     fig.text(0.055, 0.878, subtitle, fontsize=14, color=INK_MUTED, va="top")
-    fig.text(0.055, 0.035, FOOTNOTE, fontsize=10.5, color=INK_MUTED)
+    fig.text(0.055, 0.018, footnote, fontsize=10.5, color=INK_MUTED)
     return fig
 
 
@@ -311,13 +312,62 @@ def chart_size_vs_speed(measurements):
     return out
 
 
+def chart_openblas():
+    """OpenBLAS speeds up prompt processing and leaves generation unchanged."""
+    pairs = sorted(compare.load_pairs(), key=lambda p: p[0]["pp512"].size_gib)
+    names = [f"{family_of(c['pp512'].model_stem)}\n{quant_of(c['pp512'].model_stem)}"
+             for c, _ in pairs]
+    fig = figure(
+        "OpenBLAS speeds up reading the prompt, not writing the answer",
+        "Same source code, two builds, run back to back on each model",
+        "Raspberry Pi 4 (4GB), llama.cpp, 4 threads  ·  medians of 3 repetitions"
+        "  ·  90 s rest before each run",
+    )
+    gs = fig.add_gridspec(1, 2, left=0.075, right=0.975, top=0.755,
+                          bottom=0.145, wspace=0.16)
+    x = np.arange(len(pairs))
+    width = 0.38
+    print("\n  [openblas-comparison.png]")
+    for i, (test, title) in enumerate((("pp512", "Prompt processing"),
+                                       ("tg128", "Token generation"))):
+        ax = fig.add_subplot(gs[i])
+        style_axes(ax)
+        ax.grid(False, axis="x")
+        cpu = [c[test].tps_median for c, _ in pairs]
+        blas = [b[test].tps_median for _, b in pairs]
+        ax.bar(x - width / 2, cpu, width * 0.95, color=INK_MUTED, label="CPU-only")
+        ax.bar(x + width / 2, blas, width * 0.95, color=BLUE, label="OpenBLAS")
+        ax.set_xticks(x, names)
+        ax.tick_params(axis="x", labelsize=11.5, length=0)
+        ax.set_ylim(0, max(cpu + blas) * 1.30)
+        ax.set_title(title, fontsize=15, color=INK, pad=12, loc="left")
+        if i == 0:
+            ax.set_ylabel("Tokens / second", fontsize=14, color=INK_MUTED,
+                          labelpad=8)
+            ax.legend(fontsize=12.5, frameon=False, labelcolor=INK,
+                      loc="upper right", ncols=2)
+        for xi, a, b, name in zip(x, cpu, blas, names):
+            change = compare.percent_change(a, b)
+            text = f"{change:+.1f}%" if abs(change) >= 1 else "no change"
+            ax.annotate(text, (xi, max(a, b)), textcoords="offset points",
+                        xytext=(0, 7), ha="center", fontsize=12.5,
+                        fontweight="bold", color=INK)
+            print(f"    {test} {name.replace(chr(10), ' '):<24}"
+                  f"{a:7.2f} -> {b:6.2f}  ({change:+.1f}%)")
+    out = FIGURES / "openblas-comparison.png"
+    fig.savefig(out, facecolor=SURFACE)
+    plt.close(fig)
+    return out
+
+
 def main():
     FIGURES.mkdir(exist_ok=True)
     measurements = load_all()
     print(f"loaded {len(measurements)} measurements from {RAW}")
     print("\nEvery number printed below appears on a chart. Check each one "
           "against\nthe README's Results section before publishing.")
-    written = [chart_thread_scaling(), chart_size_vs_speed(measurements)]
+    written = [chart_thread_scaling(), chart_size_vs_speed(measurements),
+               chart_openblas()]
     print()
     for path in written:
         print(f"wrote {path.relative_to(ROOT)}")
