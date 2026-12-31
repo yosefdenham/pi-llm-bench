@@ -298,6 +298,8 @@ and the held-out rerun ran in December 2026.
 - **Quality not yet evaluated.** A 10-prompt quality set with binary scoring
   criteria is designed but not run. No claim is made here about output quality
   at any quantization level.
+- **No unit tests yet.** Tests for the parsing code are planned, and a saved
+  llama-bench output is in `tests/fixtures/` for them to use.
 - **Power supply.** The board runs on a 5.0V/3A supply rather than the official
   5.1V. Throttle status read `0x0` after the October sweep. In December it read
   `0x50000`, meaning undervoltage and throttling had occurred since boot. The
@@ -317,7 +319,7 @@ scripts/ benchmark runner for the OpenBLAS comparison
 figures/ generated charts
 data/raw/ raw llama-bench JSON output
 data/raw/blas/ paired CPU-only and OpenBLAS runs
-tests/fixtures/ saved output used by unit tests
+tests/fixtures/ saved llama-bench output for planned unit tests
 ```
 
 ## Reproducing

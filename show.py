@@ -2,7 +2,7 @@ import json
 import statistics
 from pathlib import Path
 
-RAW = Path.home() / "bench" / "data" / "raw"
+RAW = Path(__file__).resolve().parent / "data" / "raw"
 
 
 def test_label(entry):
