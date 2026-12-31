@@ -1,0 +1,20 @@
+2026-12-30 17:34:31  start tinyllama-1.1b-chat-v1.0.Q4_K_M.cpu.json  temp=36.0'C
+2026-12-30 17:38:22  done  tinyllama-1.1b-chat-v1.0.Q4_K_M.cpu.json  temp=55.0'C
+2026-12-30 17:39:52  start tinyllama-1.1b-chat-v1.0.Q4_K_M.openblas.json  temp=37.0'C
+2026-12-30 17:43:13  done  tinyllama-1.1b-chat-v1.0.Q4_K_M.openblas.json  temp=56.4'C
+2026-12-30 17:44:43  start tinyllama-1.1b-chat-v1.0.Q8_0.openblas.json  temp=38.9'C
+2026-12-30 17:49:19  done  tinyllama-1.1b-chat-v1.0.Q8_0.openblas.json  temp=52.1'C
+2026-12-30 17:50:49  start tinyllama-1.1b-chat-v1.0.Q8_0.cpu.json  temp=37.4'C
+2026-12-30 17:55:31  done  tinyllama-1.1b-chat-v1.0.Q8_0.cpu.json  temp=51.6'C
+2026-12-30 17:57:01  start qwen2.5-1.5b-instruct-q4_k_m.cpu.json  temp=36.5'C
+2026-12-30 18:02:56  done  qwen2.5-1.5b-instruct-q4_k_m.cpu.json  temp=56.0'C
+2026-12-30 18:04:26  start qwen2.5-1.5b-instruct-q4_k_m.openblas.json  temp=38.4'C
+2026-12-30 18:09:03  done  qwen2.5-1.5b-instruct-q4_k_m.openblas.json  temp=56.0'C
+2026-12-30 18:10:33  start Llama-3.2-3B-Instruct-Q4_K_M.openblas.json  temp=37.0'C
+2026-12-30 18:21:10  done  Llama-3.2-3B-Instruct-Q4_K_M.openblas.json  temp=54.0'C
+2026-12-30 18:22:40  start Llama-3.2-3B-Instruct-Q4_K_M.cpu.json  temp=37.0'C
+2026-12-30 18:34:08  done  Llama-3.2-3B-Instruct-Q4_K_M.cpu.json  temp=56.4'C
+2026-12-30 18:35:38  start llama3b-q8.json  temp=36.5'C
+2026-12-30 18:52:09  done  llama3b-q8.json  temp=50.6'C
+2026-12-30 18:52:09  throttle status: throttled=0x50000
+2026-12-30 18:52:09  ALL DONE
